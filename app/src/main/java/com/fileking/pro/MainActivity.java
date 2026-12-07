@@ -1,3 +1,4 @@
+
 package com.fileking.pro;
 
 import android.app.*;
@@ -14,452 +15,575 @@ import java.util.zip.*;
 
 public class MainActivity extends Activity {
 
-    static final int TREE = 10, ZIP = 11;
-    LinearLayout root, list;
-    TextView path;
-    DocumentFile home, here;
+    private static final int PICK_FOLDER = 100;
+    private static final int PICK_ZIP = 101;
 
-    int bg = Color.rgb(9,13,24);
-    int card = Color.rgb(20,30,50);
-    int cyan = Color.rgb(57,213,255);
+    private LinearLayout list;
+    private TextView location;
+    private DocumentFile home, current;
+
+    private final int background = Color.rgb(9,13,24);
+    private final int panel = Color.rgb(20,30,50);
+    private final int cyan = Color.rgb(57,213,255);
 
     @Override
-    public void onCreate(Bundle b) {
-        super.onCreate(b);
-        ui();
+    public void onCreate(Bundle state) {
+        super.onCreate(state);
+        buildUI();
 
-        String saved = getPreferences(0).getString("tree", null);
+        String saved = getPreferences(0)
+                .getString("storage", null);
+
         if (saved == null) {
-            pickTree();
+            chooseFolder();
         } else {
-            Uri u = Uri.parse(saved);
-            home = DocumentFile.fromTreeUri(this, u);
-            here = home;
-            showFiles();
+            try {
+                home = DocumentFile.fromTreeUri(
+                        this, Uri.parse(saved));
+                current = home;
+                refresh();
+            } catch (Exception e) {
+                chooseFolder();
+            }
         }
     }
 
-    void ui() {
-        root = new LinearLayout(this);
+    private void buildUI() {
+        LinearLayout root = new LinearLayout(this);
         root.setOrientation(1);
-        root.setBackgroundColor(bg);
+        root.setPadding(12,12,12,12);
+        root.setBackgroundColor(background);
         setContentView(root);
-
-        LinearLayout top = new LinearLayout(this);
-        top.setPadding(16,18,16,12);
-        top.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView title = new TextView(this);
         title.setText("👑 FILE KING PRO");
-        title.setTextColor(-1);
-        title.setTextSize(21);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(23);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(5,15,5,15);
         title.setTypeface(null,1);
-        top.addView(title, new LinearLayout.LayoutParams(0,-2,1));
+        root.addView(title);
 
-        Button choose = btn("المجلد");
-        choose.setOnClickListener(v -> pickTree());
-        top.addView(choose);
-        root.addView(top);
+        location = new TextView(this);
+        location.setTextColor(cyan);
+        location.setTextSize(14);
+        location.setPadding(8,12,8,12);
+        root.addView(location);
 
-        path = new TextView(this);
-        path.setTextColor(cyan);
-        path.setPadding(18,8,18,12);
-        root.addView(path);
+        LinearLayout buttons = new LinearLayout(this);
+        addButton(buttons,"المجلد",v -> chooseFolder());
+        addButton(buttons,"＋ مجلد",v -> createFolder());
+        root.addView(buttons);
 
-        LinearLayout acts = new LinearLayout(this);
-        acts.setPadding(8,4,8,12);
+        LinearLayout archives = new LinearLayout(this);
+        addButton(archives,"ضغط ZIP",v -> createZip());
+        addButton(archives,"فك ZIP",v -> chooseZip());
+        root.addView(archives);
 
-        action(acts,"＋ مجلد",v -> folder());
-        action(acts,"ضغط ZIP",v -> zip());
-        action(acts,"فك ZIP",v -> pickZip());
-        root.addView(acts);
-
-        ScrollView sc = new ScrollView(this);
+        ScrollView scroll = new ScrollView(this);
         list = new LinearLayout(this);
-        list.setPadding(10,4,10,20);
         list.setOrientation(1);
-        sc.addView(list);
-        root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
+        scroll.addView(list);
 
-        TextView foot = new TextView(this);
-        foot.setText("مدير الملفات والأرشيفات");
-        foot.setTextColor(Color.GRAY);
-        foot.setGravity(17);
-        foot.setPadding(8,12,8,14);
-        root.addView(foot);
+        root.addView(scroll,
+                new LinearLayout.LayoutParams(
+                        -1,0,1));
+
+        TextView footer = new TextView(this);
+        footer.setText("FILE MANAGER • ARCHIVE MANAGER");
+        footer.setTextColor(Color.GRAY);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(5,15,5,10);
+        root.addView(footer);
     }
 
-    Button btn(String s) {
-        Button b = new Button(this);
-        b.setText(s);
-        b.setAllCaps(false);
-        b.setTextSize(12);
-        b.setTextColor(-1);
-        b.setBackgroundTintList(
-            android.content.res.ColorStateList.valueOf(card)
-        );
-        return b;
+    private void addButton(LinearLayout row,
+                           String text,
+                           View.OnClickListener listener) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setTextColor(Color.WHITE);
+        button.setTextSize(12);
+        button.setAllCaps(false);
+        button.setBackgroundTintList(
+                android.content.res.ColorStateList
+                        .valueOf(panel));
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(0,52,1);
+
+        params.setMargins(3,4,3,4);
+        row.addView(button,params);
+        button.setOnClickListener(listener);
     }
 
-    void action(LinearLayout row,String s,View.OnClickListener l) {
-        Button b = btn(s);
-        LinearLayout.LayoutParams p =
-            new LinearLayout.LayoutParams(0,50,1);
-        p.setMargins(3,0,3,0);
-        row.addView(b,p);
-        b.setOnClickListener(l);
-    }
+    private void chooseFolder() {
+        Intent intent = new Intent(
+                Intent.ACTION_OPEN_DOCUMENT_TREE);
 
-    void pickTree() {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        i.addFlags(
-            Intent.FLAG_GRANT_READ_URI_PERMISSION |
-            Intent.FLAG_GRANT_WRITE_URI_PERMISSION |
-            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-        );
-        startActivityForResult(i,TREE);
+        intent.addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION |
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION |
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+
+        startActivityForResult(intent,PICK_FOLDER);
     }
 
     @Override
-    protected void onActivityResult(int r,int c,Intent d) {
-        super.onActivityResult(r,c,d);
+    protected void onActivityResult(
+            int request, int result, Intent data) {
 
-        if(c != RESULT_OK || d == null) return;
+        super.onActivityResult(request,result,data);
 
-        if(r == TREE) {
-            Uri u = d.getData();
+        if (result != RESULT_OK || data == null)
+            return;
 
+        Uri uri = data.getData();
+
+        if (request == PICK_FOLDER) {
             try {
-                getContentResolver().takePersistableUriPermission(
-                    u,d.getFlags() & 3
-                );
-            } catch(Exception e) {}
+                getContentResolver()
+                        .takePersistableUriPermission(
+                                uri,
+                                data.getFlags() & 3);
 
-            getPreferences(0).edit()
-                .putString("tree",u.toString()).apply();
+                getPreferences(0).edit()
+                        .putString("storage",uri.toString())
+                        .apply();
 
-            home = DocumentFile.fromTreeUri(this,u);
-            here = home;
-            showFiles();
+                home = DocumentFile.fromTreeUri(this,uri);
+                current = home;
+                refresh();
+
+            } catch (Exception e) {
+                message("تعذر فتح المجلد");
+            }
         }
 
-        if(r == ZIP) unzip(d.getData());
+        if (request == PICK_ZIP) {
+            extractZip(uri);
+        }
     }
 
-    void showFiles() {
-        if(here == null) return;
+    private void refresh() {
+        if (current == null) return;
 
-        path.setText("📁 " +
-            (here == home ? "التخزين الداخلي" : here.getName()));
+        location.setText("📁 " +
+                (current == home
+                        ? "التخزين المختار"
+                        : current.getName()));
 
         list.removeAllViews();
 
-        DocumentFile[] a = here.listFiles();
+        DocumentFile[] files = current.listFiles();
 
-        Arrays.sort(a,(x,y) ->
-            x.isDirectory() != y.isDirectory()
-            ? (x.isDirectory() ? -1 : 1)
-            : x.getName().compareToIgnoreCase(y.getName())
-        );
+        Arrays.sort(files,(a,b) -> {
+            if (a.isDirectory() != b.isDirectory())
+                return a.isDirectory() ? -1 : 1;
 
-        if(a.length == 0) {
-            TextView t = new TextView(this);
-            t.setText("المجلد فارغ");
-            t.setTextColor(Color.GRAY);
-            t.setGravity(17);
-            t.setPadding(10,50,10,50);
-            list.addView(t);
-        }
+            String x = a.getName() == null ? "" : a.getName();
+            String y = b.getName() == null ? "" : b.getName();
 
-        for(DocumentFile f : a) {
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(12,13,10,13);
-            row.setBackgroundColor(card);
+            return x.compareToIgnoreCase(y);
+        });
 
-            LinearLayout.LayoutParams rp =
-                new LinearLayout.LayoutParams(-1,-2);
-            rp.setMargins(0,0,0,6);
-            list.addView(row,rp);
-
-            TextView ico = new TextView(this);
-            ico.setText(f.isDirectory() ? "📁" : "📄");
-            ico.setTextSize(23);
-            row.addView(ico);
-
-            TextView name = new TextView(this);
-            name.setText("  " + f.getName() +
-                (f.isDirectory() ? "/" : ""));
-            name.setTextColor(-1);
-            name.setTextSize(15);
-            row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-
-            TextView more = new TextView(this);
-            more.setText("⋮");
-            more.setTextColor(cyan);
-            more.setTextSize(24);
-            row.addView(more);
-
-            row.setOnClickListener(v -> {
-                if(f.isDirectory()) {
-                    here = f;
-                    showFiles();
-                } else {
-                    options(f);
-                }
-            });
-
-            more.setOnClickListener(v -> options(f));
-        }
-    }
-
-    void options(DocumentFile f) {
-        String[] o = {"فتح","إعادة تسمية","حذف","معلومات"};
-
-        new AlertDialog.Builder(this)
-            .setTitle(f.getName())
-            .setItems(o,(d,n) -> {
-                if(n == 0) {
-                    if(f.isDirectory()) {
-                        here = f;
-                        showFiles();
-                    } else openFile(f);
-                }
-
-                if(n == 1) rename(f);
-
-                if(n == 2) {
-                    new AlertDialog.Builder(this)
-                        .setMessage("حذف الملف؟")
-                        .setPositiveButton("حذف",(x,y) -> {
-                            f.delete();
-                            showFiles();
-                        })
-                        .setNegativeButton("إلغاء",null)
-                        .show();
-                }
-
-                if(n == 3)
-                    msg("الحجم: " + f.length() + " bytes");
-            })
-            .show();
-    }
-
-    void openFile(DocumentFile f) {
-        Intent i = new Intent(Intent.ACTION_VIEW);
-        i.setDataAndType(f.getUri(),"*/*");
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-
-        try {
-            startActivity(i);
-        } catch(Exception e) {
-            msg("لا يوجد تطبيق لفتح هذا الملف");
-        }
-    }
-
-    void rename(DocumentFile f) {
-        EditText e = new EditText(this);
-        e.setText(f.getName());
-
-        new AlertDialog.Builder(this)
-            .setTitle("إعادة تسمية")
-            .setView(e)
-            .setPositiveButton("حفظ",(d,w) -> {
-                String s = e.getText().toString().trim();
-                if(!s.isEmpty()) f.renameTo(s);
-                showFiles();
-            })
-            .setNegativeButton("إلغاء",null)
-            .show();
-    }
-
-    void folder() {
-        EditText e = new EditText(this);
-        e.setHint("اسم المجلد");
-
-        new AlertDialog.Builder(this)
-            .setTitle("مجلد جديد")
-            .setView(e)
-            .setPositiveButton("إنشاء",(d,w) -> {
-                String s = e.getText().toString().trim();
-                if(!s.isEmpty()) here.createDirectory(s);
-                showFiles();
-            })
-            .setNegativeButton("إلغاء",null)
-            .show();
-    }
-
-    void zip() {
-        DocumentFile[] fs = here.listFiles();
-
-        if(fs.length == 0) {
-            msg("المجلد فارغ");
+        if (files.length == 0) {
+            TextView empty = new TextView(this);
+            empty.setText("هذا المجلد فارغ");
+            empty.setTextColor(Color.GRAY);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(10,50,10,50);
+            list.addView(empty);
             return;
         }
 
-        EditText e = new EditText(this);
-        e.setText("Archive.zip");
+        for (DocumentFile file : files) {
+            addFileRow(file);
+        }
+    }
+
+    private void addFileRow(DocumentFile file) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(12,14,12,14);
+        row.setBackgroundColor(panel);
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(-1,-2);
+        params.setMargins(0,0,0,7);
+        list.addView(row,params);
+
+        TextView icon = new TextView(this);
+        icon.setText(file.isDirectory() ? "📁" : "📄");
+        icon.setTextSize(23);
+        row.addView(icon);
+
+        TextView name = new TextView(this);
+        name.setText("  " + file.getName());
+        name.setTextColor(Color.WHITE);
+        name.setTextSize(15);
+        row.addView(name,
+                new LinearLayout.LayoutParams(0,-2,1));
+
+        TextView menu = new TextView(this);
+        menu.setText("⋮");
+        menu.setTextColor(cyan);
+        menu.setTextSize(25);
+        row.addView(menu);
+
+        row.setOnClickListener(v -> {
+            if (file.isDirectory()) {
+                current = file;
+                refresh();
+            } else {
+                showOptions(file);
+            }
+        });
+
+        menu.setOnClickListener(v -> showOptions(file));
+    }
+
+    private void showOptions(DocumentFile file) {
+        String[] options = {
+                "فتح",
+                "إعادة تسمية",
+                "حذف",
+                "معلومات"
+        };
 
         new AlertDialog.Builder(this)
-            .setTitle("إنشاء أرشيف")
-            .setView(e)
-            .setPositiveButton("ضغط",(d,w) -> {
-                String n = e.getText().toString();
-                if(!n.endsWith(".zip")) n += ".zip";
-                new Thread(() -> makeZip(fs,n)).start();
-            })
-            .setNegativeButton("إلغاء",null)
-            .show();
+                .setTitle(file.getName())
+                .setItems(options,(dialog,which) -> {
+                    if (which == 0) {
+                        if (file.isDirectory()) {
+                            current = file;
+                            refresh();
+                        } else {
+                            openFile(file);
+                        }
+                    }
+
+                    if (which == 1) renameFile(file);
+                    if (which == 2) deleteFile(file);
+                    if (which == 3) {
+                        message("الحجم: " +
+                                file.length() + " bytes");
+                    }
+                })
+                .show();
     }
 
-    void makeZip(DocumentFile[] fs,String n) {
+    private void openFile(DocumentFile file) {
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(file.getUri(),"*/*");
+        intent.addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
         try {
-            DocumentFile out =
-                here.createFile("application/zip",n);
-
-            ZipOutputStream z = new ZipOutputStream(
-                getContentResolver().openOutputStream(out.getUri())
-            );
-
-            byte[] b = new byte[8192];
-
-            for(DocumentFile f : fs)
-                addZip(f,f.getName(),z,b);
-
-            z.close();
-
-            runOnUiThread(() -> {
-                msg("تم إنشاء " + n);
-                showFiles();
-            });
-
-        } catch(Exception e) {
-            runOnUiThread(() -> msg("تعذر إنشاء ZIP"));
+            startActivity(intent);
+        } catch (Exception e) {
+            message("لا يوجد تطبيق مناسب لفتح الملف");
         }
     }
 
-    void addZip(DocumentFile f,String p,
-                ZipOutputStream z,byte[] b) throws Exception {
+    private void createFolder() {
+        EditText input = new EditText(this);
+        input.setHint("اسم المجلد");
 
-        if(f.isDirectory()) {
-            DocumentFile[] kids = f.listFiles();
+        new AlertDialog.Builder(this)
+                .setTitle("إنشاء مجلد")
+                .setView(input)
+                .setPositiveButton("إنشاء",(d,w) -> {
+                    String name = input.getText()
+                            .toString().trim();
 
-            if(kids.length == 0) {
-                z.putNextEntry(new ZipEntry(p + "/"));
-                z.closeEntry();
+                    if (!name.isEmpty()) {
+                        DocumentFile created =
+                                current.createDirectory(name);
+
+                        message(created == null
+                                ? "تعذر إنشاء المجلد"
+                                : "تم إنشاء المجلد");
+
+                        refresh();
+                    }
+                })
+                .setNegativeButton("إلغاء",null)
+                .show();
+    }
+
+    private void renameFile(DocumentFile file) {
+        EditText input = new EditText(this);
+        input.setText(file.getName());
+
+        new AlertDialog.Builder(this)
+                .setTitle("إعادة تسمية")
+                .setView(input)
+                .setPositiveButton("حفظ",(d,w) -> {
+                    String name = input.getText()
+                            .toString().trim();
+
+                    if (!name.isEmpty()) {
+                        if (!file.renameTo(name))
+                            message("فشلت إعادة التسمية");
+                        refresh();
+                    }
+                })
+                .setNegativeButton("إلغاء",null)
+                .show();
+    }
+
+    private void deleteFile(DocumentFile file) {
+        new AlertDialog.Builder(this)
+                .setTitle("تأكيد الحذف")
+                .setMessage("هل تريد حذف هذا العنصر؟")
+                .setPositiveButton("حذف",(d,w) -> {
+                    if (!file.delete())
+                        message("تعذر الحذف");
+
+                    refresh();
+                })
+                .setNegativeButton("إلغاء",null)
+                .show();
+    }
+
+    private void createZip() {
+        DocumentFile[] files = current.listFiles();
+
+        if (files.length == 0) {
+            message("المجلد فارغ");
+            return;
+        }
+
+        EditText input = new EditText(this);
+        input.setText("Archive.zip");
+
+        new AlertDialog.Builder(this)
+                .setTitle("اسم الأرشيف")
+                .setView(input)
+                .setPositiveButton("ضغط",(d,w) -> {
+                    String name = input.getText()
+                            .toString().trim();
+
+                    if (name.isEmpty()) return;
+                    if (!name.toLowerCase().endsWith(".zip"))
+                        name += ".zip";
+
+                    final String archiveName = name;
+                    final DocumentFile folder = current;
+
+                    new Thread(() ->
+                            makeZip(folder,archiveName)
+                    ).start();
+                })
+                .setNegativeButton("إلغاء",null)
+                .show();
+    }
+
+    private void makeZip(DocumentFile folder,String name) {
+        try {
+            DocumentFile output =
+                    folder.createFile("application/zip",name);
+
+            if (output == null)
+                throw new IOException("Cannot create archive");
+
+            OutputStream stream =
+                    getContentResolver()
+                            .openOutputStream(output.getUri());
+
+            if (stream == null)
+                throw new IOException("Cannot open archive");
+
+            ZipOutputStream zip =
+                    new ZipOutputStream(stream);
+
+            byte[] buffer = new byte[8192];
+
+            for (DocumentFile file : folder.listFiles()) {
+                if (!file.getUri().equals(output.getUri())) {
+                    addToZip(file,file.getName(),zip,buffer);
+                }
             }
 
-            for(DocumentFile k : kids)
-                addZip(k,p + "/" + k.getName(),z,b);
+            zip.close();
 
-        } else {
-            z.putNextEntry(new ZipEntry(p));
+            runOnUiThread(() -> {
+                message("تم إنشاء الأرشيف: " + name);
+                refresh();
+            });
 
-            InputStream in =
-                getContentResolver().openInputStream(f.getUri());
-
-            int n;
-            while((n = in.read(b)) > 0) z.write(b,0,n);
-
-            in.close();
-            z.closeEntry();
+        } catch (Exception e) {
+            runOnUiThread(() ->
+                    message("فشل الضغط: " + e.getMessage()));
         }
     }
 
-    void pickZip() {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("application/zip");
-        startActivityForResult(i,ZIP);
+    private void addToZip(
+            DocumentFile file,
+            String entryName,
+            ZipOutputStream zip,
+            byte[] buffer) throws IOException {
+
+        if (file.isDirectory()) {
+            DocumentFile[] children = file.listFiles();
+
+            if (children.length == 0) {
+                zip.putNextEntry(
+                        new ZipEntry(entryName + "/"));
+                zip.closeEntry();
+            }
+
+            for (DocumentFile child : children) {
+                addToZip(child,
+                        entryName + "/" + child.getName(),
+                        zip,buffer);
+            }
+
+        } else {
+            zip.putNextEntry(new ZipEntry(entryName));
+
+            InputStream input =
+                    getContentResolver()
+                            .openInputStream(file.getUri());
+
+            if (input == null)
+                throw new IOException("Cannot read file");
+
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                zip.write(buffer,0,count);
+            }
+
+            input.close();
+            zip.closeEntry();
+        }
     }
 
-    void unzip(Uri u) {
+    private void chooseZip() {
+        Intent intent = new Intent(
+                Intent.ACTION_OPEN_DOCUMENT);
+
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+
+        startActivityForResult(intent,PICK_ZIP);
+    }
+
+    private void extractZip(Uri uri) {
         new Thread(() -> {
             try {
-                DocumentFile dl = home.findFile("Download");
+                DocumentFile download =
+                        home.findFile("Download");
 
-                if(dl == null)
-                    dl = home.createDirectory("Download");
+                if (download == null) {
+                    download = home.createDirectory("Download");
+                }
 
-                ZipInputStream z = new ZipInputStream(
-                    getContentResolver().openInputStream(u)
-                );
+                if (download == null)
+                    throw new IOException("Download folder unavailable");
 
-                ZipEntry e;
-                byte[] b = new byte[8192];
+                InputStream input =
+                        getContentResolver().openInputStream(uri);
 
-                while((e = z.getNextEntry()) != null) {
-                    String p = e.getName().replace('\\','/');
+                if (input == null)
+                    throw new IOException("Cannot read ZIP");
 
-                    if(p.startsWith("/") || p.contains("../")) {
-                        z.closeEntry();
+                ZipInputStream zip = new ZipInputStream(input);
+                ZipEntry entry;
+                byte[] buffer = new byte[8192];
+
+                while ((entry = zip.getNextEntry()) != null) {
+                    String name = entry.getName()
+                            .replace('\\','/');
+
+                    if (name.startsWith("/") ||
+                            name.contains("../")) {
+                        zip.closeEntry();
                         continue;
                     }
 
-                    DocumentFile f = ensure(dl,p,e.isDirectory());
+                    DocumentFile target =
+                            createZipEntry(download,name,
+                                    entry.isDirectory());
 
-                    if(f != null && !e.isDirectory()) {
-                        OutputStream o =
-                            getContentResolver().openOutputStream(
-                                f.getUri(),"wt"
-                            );
+                    if (target != null && !entry.isDirectory()) {
+                        OutputStream output =
+                                getContentResolver()
+                                        .openOutputStream(
+                                                target.getUri());
 
-                        int n;
-                        while((n = z.read(b)) > 0) o.write(b,0,n);
+                        if (output == null)
+                            throw new IOException("Cannot write file");
 
-                        o.close();
+                        int count;
+                        while ((count = zip.read(buffer)) != -1) {
+                            output.write(buffer,0,count);
+                        }
+
+                        output.close();
                     }
 
-                    z.closeEntry();
+                    zip.closeEntry();
                 }
 
-                z.close();
+                zip.close();
 
-                runOnUiThread(() ->
-                    msg("تم فك الضغط داخل Download")
-                );
+                runOnUiThread(() -> {
+                    message("تم فك الضغط داخل Download");
+                    refresh();
+                });
 
-            } catch(Exception e) {
+            } catch (Exception e) {
                 runOnUiThread(() ->
-                    msg("فشل فك الضغط: " + e.getMessage())
-                );
+                        message("فشل فك الضغط: " + e.getMessage()));
             }
         }).start();
     }
 
-    DocumentFile ensure(DocumentFile base,String p,boolean dir) {
-        DocumentFile cur = base;
-        String[] parts = p.split("/");
+    private DocumentFile createZipEntry(
+            DocumentFile base,
+            String path,
+            boolean directory) {
 
-        for(int i = 0; i < parts.length; i++) {
-            if(parts[i].isEmpty()) continue;
+        DocumentFile currentFolder = base;
+        String[] parts = path.split("/");
+
+        for (int i = 0; i < parts.length; i++) {
+            if (parts[i].isEmpty()) continue;
 
             boolean last = i == parts.length - 1;
-            DocumentFile n = cur.findFile(parts[i]);
+            DocumentFile next =
+                    currentFolder.findFile(parts[i]);
 
-            if(n == null) {
-                n = (last && !dir)
-                    ? cur.createFile("application/octet-stream",parts[i])
-                    : cur.createDirectory(parts[i]);
+            if (next == null) {
+                if (last && !directory) {
+                    next = currentFolder.createFile(
+                            "application/octet-stream",
+                            parts[i]);
+                } else {
+                    next = currentFolder.createDirectory(
+                            parts[i]);
+                }
             }
 
-            if(n == null) return null;
-            cur = n;
+            if (next == null) return null;
+            currentFolder = next;
         }
 
-        return cur;
+        return currentFolder;
     }
 
     @Override
     public void onBackPressed() {
-        if(here != null && home != null &&
-            !here.getUri().equals(home.getUri())) {
+        if (current != null && home != null &&
+                !current.getUri().equals(home.getUri())) {
 
-            DocumentFile p = here.getParentFile();
+            DocumentFile parent = current.getParentFile();
 
-            if(p != null) {
-                here = p;
-                showFiles();
+            if (parent != null) {
+                current = parent;
+                refresh();
                 return;
             }
         }
@@ -467,7 +591,8 @@ public class MainActivity extends Activity {
         super.onBackPressed();
     }
 
-    void msg(String s) {
-        Toast.makeText(this,s,Toast.LENGTH_LONG).show();
+    private void message(String text) {
+        Toast.makeText(this,text,Toast.LENGTH_LONG).show();
     }
-          }
+            }
+                                          
